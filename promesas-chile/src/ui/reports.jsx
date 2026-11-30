@@ -15,25 +15,39 @@ import { VolumeReport } from './vol-report.jsx';
 function ReportsView() {
   const st = useStore();
   const [ym, setYm] = useState(todayISO().slice(0, 7));
-  const [tipo, setTipo] = useState('mensual');
+  // Un informe mensual por grupo: 'G1' | 'G2' | 'evaluaciones' | 'volumen'.
+  const [tipo, setTipo] = useState(DB.GROUPS[0].id);
   const [yy, mm] = ym.split('-').map(Number);
-  const meta = (st.reports && st.reports[ym]) || { notas: '', resultados: '' };
+  const group = DB.GROUPS.find(g => g.id === tipo);
+  // Notas por grupo y mes, guardadas con la clave "YYYY-MM-G1".
+  const metaKey = group ? `${ym}-${group.id}` : ym;
+  const meta = (st.reports && st.reports[metaKey]) || { notas: '', resultados: '' };
   const logoUrl = '/logo.png';
 
   const shiftMonth = (d) => { const dt = new Date(yy, mm - 1 + d, 1); setYm(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`); };
 
-  const nadadores = useMemo(() => st.swimmers.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)), [st.swimmers]);
+  const nadadores = useMemo(() => st.swimmers
+    .filter(s => group && DB.normalizeGroup(s.group) === group.id)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre)), [st.swimmers, group]);
+  const ids = new Set(nadadores.map(s => s.id));
 
-  // Asistencia por actividad
+  // Asistencia por actividad (solo nadadores del grupo)
   const statsN = DB.monthAttendance(st, nadadores, ym, 'natacion');
   const statsF = DB.monthAttendance(st, nadadores, ym, 'fisica');
   // Días con actividad = días en que se tomó asistencia (natación o P. física).
-  const activeDaysCount = DB.dailyAttendance(st, nadadores, ym, 'any').days.length;
-  // Día con mejor y peor asistencia por grupo (presente en natación o P. física).
-  const byGroupDay = DB.GROUPS.map(g => ({ g, d: DB.dailyAttendance(st, nadadores.filter(s => s.group === g.id), ym, 'any') }));
+  const daily = DB.dailyAttendance(st, nadadores, ym, 'any');
+  const activeDaysCount = daily.days.length;
 
-  const monthEvals = st.evaluations.filter(e => e.fecha.startsWith(ym)).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const monthTrainings = st.trainings.filter(t => t.fecha.startsWith(ym)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Evaluaciones en que participó al menos un nadador del grupo, limitadas a ese grupo.
+  const monthEvals = st.evaluations
+    .filter(e => e.fecha.startsWith(ym))
+    .map(e => ({ ...e, swimmerIds: e.swimmerIds.filter(id => ids.has(id)) }))
+    .filter(e => e.swimmerIds.length)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Entrenamientos del grupo y los marcados para todos.
+  const monthTrainings = st.trainings
+    .filter(t => t.fecha.startsWith(ym) && group && (t.grupo === group.id || t.grupo === 'TODOS'))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
   const protoById = (id) => DB.PROTOCOLS.find(p => p.id === id);
   const metricMeta = (m) => DB.METRIC_TYPES[m];
@@ -42,7 +56,9 @@ function ReportsView() {
     <div>
       <div className="toolbar no-print">
         <div className="tabs">
-          <button className={`tab ${tipo === 'mensual' ? 'active' : ''}`} onClick={() => setTipo('mensual')}>Informe mensual</button>
+          {DB.GROUPS.map(g => (
+            <button key={g.id} className={`tab ${tipo === g.id ? 'active' : ''}`} onClick={() => setTipo(g.id)}>Informe {g.label}</button>
+          ))}
           <button className={`tab ${tipo === 'evaluaciones' ? 'active' : ''}`} onClick={() => setTipo('evaluaciones')}>Resultados de evaluaciones</button>
           <button className={`tab ${tipo === 'volumen' ? 'active' : ''}`} onClick={() => setTipo('volumen')}>Volumen por set</button>
         </div>
@@ -64,19 +80,19 @@ function ReportsView() {
         <div className="report-grid" style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 22, alignItems: 'start' }}>
           <div className="card card-pad no-print" style={{ position: 'sticky', top: 88 }}>
             <h3 style={{ fontSize: 15, marginBottom: 4 }}>Contenido editable</h3>
-            <p style={{ fontSize: 12.5, color: 'var(--slate-500)', marginTop: 0, marginBottom: 16 }}>Se incluye en el PDF mensual que recibe el Head Coach y el Metodólogo.</p>
+            <p style={{ fontSize: 12.5, color: 'var(--slate-500)', marginTop: 0, marginBottom: 16 }}>Se incluye en el PDF mensual del {group.label} que recibe el Head Coach y el Metodólogo.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <Field label="Notas relevantes del mes">
-                <textarea className="textarea" value={meta.notas} onChange={e => DB.setReportMeta(ym, { notas: e.target.value })} placeholder="Hitos, lesiones, observaciones del proceso…" style={{ minHeight: 120 }} />
+                <textarea className="textarea" value={meta.notas} onChange={e => DB.setReportMeta(metaKey, { notas: e.target.value })} placeholder="Hitos, lesiones, observaciones del proceso…" style={{ minHeight: 120 }} />
               </Field>
               <Field label="Resultados competitivos">
-                <textarea className="textarea" value={meta.resultados} onChange={e => DB.setReportMeta(ym, { resultados: e.target.value })} placeholder="Competencias, marcas, podios del mes…" style={{ minHeight: 120 }} />
+                <textarea className="textarea" value={meta.resultados} onChange={e => DB.setReportMeta(metaKey, { resultados: e.target.value })} placeholder="Competencias, marcas, podios del mes…" style={{ minHeight: 120 }} />
               </Field>
             </div>
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <ReportPaper {...{ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCount, byGroupDay, monthEvals, monthTrainings, meta, logoUrl, protoById, metricMeta }} />
+            <ReportPaper {...{ st, ym, yy, mm, group, nadadores, statsN, statsF, activeDaysCount, daily, monthEvals, monthTrainings, meta, logoUrl, protoById, metricMeta }} />
           </div>
         </div>
       )}
@@ -85,7 +101,7 @@ function ReportsView() {
 }
 
 /* ── ReportPaper: 2 páginas A4 ── */
-function ReportPaper({ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCount, byGroupDay, monthEvals, monthTrainings, meta, logoUrl, protoById, metricMeta }) {
+function ReportPaper({ st, ym, yy, mm, group, nadadores, statsN, statsF, activeDaysCount, daily, monthEvals, monthTrainings, meta, logoUrl, protoById, metricMeta }) {
   const coach = st.coach;
   const trVols = monthTrainings.map(t => ({ t, v: DB.volumenFor(t) }));
   const monthVol = trVols.reduce((a, { v }) => {
@@ -107,7 +123,7 @@ function ReportPaper({ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCoun
             <img src={logoUrl} alt="Club Natación Lo Prado" />
             <div>
               <div className="rp-program">Club Natación Lo Prado</div>
-              <div className="rp-doctype">Informe Mensual de Proceso</div>
+              <div className="rp-doctype">Informe Mensual de Proceso · {group.label}</div>
             </div>
           </div>
           <div className="rp-period">
@@ -149,13 +165,13 @@ function ReportPaper({ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCoun
               <div className="rp-stat-l">Evaluaciones</div>
             </div>
           </div>
-          <div className="rp-stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginTop: 10 }}>
-            {[['best', 'Mejor'], ['worst', 'Peor']].map(([k, lbl]) => byGroupDay.map(({ g, d }) => (
-              <div className="rp-stat" key={k + g.id}>
-                <div className="rp-stat-v">{d[k] ? `${d[k].n}/${d[k].exp}` : '—'}</div>
-                <div className="rp-stat-l">{lbl} asistencia {g.label}{d[k] ? ` · ${fmtDayShort(d[k].iso)}` : ''}</div>
+          <div className="rp-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: 10 }}>
+            {[['best', 'Mejor'], ['worst', 'Peor']].map(([k, lbl]) => (
+              <div className="rp-stat" key={k}>
+                <div className="rp-stat-v">{daily[k] ? `${daily[k].n}/${daily[k].exp}` : '—'}</div>
+                <div className="rp-stat-l">{lbl} día de asistencia{daily[k] ? ` · ${fmtDayShort(daily[k].iso)}` : ''}</div>
               </div>
-            )))}
+            ))}
           </div>
         </div>
 
@@ -195,7 +211,7 @@ function ReportPaper({ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCoun
               })}
               {statsN.rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: '#8A99A6', padding: '20px 10px' }}>Sin nadadores registrados.</td>
+                  <td colSpan={6} style={{ textAlign: 'center', color: '#8A99A6', padding: '20px 10px' }}>Sin nadadores registrados en el {group.label}.</td>
                 </tr>
               )}
             </tbody>
@@ -219,7 +235,7 @@ function ReportPaper({ st, ym, yy, mm, nadadores, statsN, statsF, activeDaysCoun
       <div className="report-page">
         {/* Cabecera de continuación */}
         <div className="rp-cont-header">
-          <span className="rp-cont-title">Club Natación Lo Prado — Informe Mensual de Proceso</span>
+          <span className="rp-cont-title">Club Natación Lo Prado — Informe Mensual de Proceso · {group.label}</span>
           <span className="rp-cont-meta">{MONTHS[mm - 1]} {yy}</span>
         </div>
 
