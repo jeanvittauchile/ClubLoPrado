@@ -15,7 +15,7 @@ import { supabase, hasSupabaseConfig } from './supabase.js';
 import {
   PROTOCOLS, METRIC_TYPES, CAT_BY_YEAR,
   categoryFor, ageFor, levelFor, parseVolume, volumenFor, volPct, VOL_CATS, VOL_KEYS, uid,
-  PRUEBAS, EVENT_KEY, GOLD_CATS, DEFAULT_GOLD_TIMES,
+  PRUEBAS, EVENT_KEY, GOLD_CATS, DEFAULT_GOLD_TIMES, MIN_CATS, DEFAULT_MIN_TIMES,
   parseSwimTime, goldTimeFor as _goldTimeFor, proximityPct,
   emptyState, seed, GROUPS, groupLabel, normalizeGroup, normalizeGroups,
   ACTIVIDADES, actividadOf, actividadLabel, attMap, monthAttendance, dailyAttendance, SCHEDULE, isScheduled, localISO,
@@ -163,13 +163,15 @@ async function hydrateFromCloud() {
     next.reports = reports;
 
     if (co.data && co.data.doc) {
-      const { goldTimes: cloudGoldTimes, ...coachData } = co.data.doc;
+      const { goldTimes: cloudGoldTimes, minTimes: cloudMinTimes, ...coachData } = co.data.doc;
       next.coach = coachData;
       next.goldTimes = cloudGoldTimes || {};
+      next.minTimes = cloudMinTimes || {};
     } else {
       next.coach = state.coach && state.coach.nombre ? state.coach : emptyState().coach;
       next.goldTimes = state.goldTimes || {};
-      enqueue({ type: 'coach', doc: { ...next.coach, goldTimes: next.goldTimes } });
+      next.minTimes = state.minTimes || {};
+      enqueue({ type: 'coach', doc: { ...next.coach, goldTimes: next.goldTimes, minTimes: next.minTimes } });
     }
 
     // Si la nube devuelve vacío pero tenemos datos locales, no sobreescribir.
@@ -254,7 +256,7 @@ function migrateLegacyCaches() {
   });
   if (!state.coach?.nombre && old.coach?.nombre) {
     state.coach = { ...state.coach, ...old.coach };
-    enqueue({ type: 'coach', doc: { ...state.coach, goldTimes: state.goldTimes } });
+    enqueue({ type: 'coach', doc: coachDoc() });
   }
   commit();
   if (count) console.info(`[migración] subiendo ${count} registros guardados en este navegador`);
@@ -301,26 +303,37 @@ function teardown() {
   emit();
 }
 
+/** Documento del técnico tal como se guarda en la nube (incluye las tablas de tiempos). */
+function coachDoc() {
+  return { ...state.coach, goldTimes: state.goldTimes || {}, minTimes: state.minTimes || {} };
+}
+/** Edita o borra (time = null) un tiempo personalizado de una tabla de referencia. */
+function setRefTime(table, cat, genero, key, time) {
+  const t = (state[table] = state[table] || {});
+  if (!t[cat]) t[cat] = {};
+  if (!t[cat][genero]) t[cat][genero] = {};
+  if (time == null) delete t[cat][genero][key];
+  else t[cat][genero][key] = time;
+  commit();
+  enqueue({ type: 'coach', doc: coachDoc() });
+}
+function resetRefTimes(table, cat) {
+  if (cat && state[table]) delete state[table][cat];
+  else state[table] = {};
+  commit();
+  enqueue({ type: 'coach', doc: coachDoc() });
+}
+
 /* ---------- API pública (idéntica al prototipo) ---------- */
 export const DB = {
-  PROTOCOLS, METRIC_TYPES, CAT_BY_YEAR, PRUEBAS, EVENT_KEY, GOLD_CATS, DEFAULT_GOLD_TIMES, GROUPS, groupLabel, normalizeGroup,
+  PROTOCOLS, METRIC_TYPES, CAT_BY_YEAR, PRUEBAS, EVENT_KEY, GOLD_CATS, DEFAULT_GOLD_TIMES, MIN_CATS, DEFAULT_MIN_TIMES, GROUPS, groupLabel, normalizeGroup,
   ACTIVIDADES, actividadOf, actividadLabel, attMap, monthAttendance, dailyAttendance, SCHEDULE, isScheduled, localISO,
   categoryFor, ageFor, levelFor, parseVolume, volumenFor, volPct, VOL_CATS, VOL_KEYS, uid, parseSwimTime, proximityPct,
   goldTimeFor(prueba, genero, fechaNac) { return _goldTimeFor(prueba, genero, fechaNac, state.goldTimes); },
-  updateGoldTime(cat, genero, key, time) {
-    if (!state.goldTimes[cat]) state.goldTimes[cat] = {};
-    if (!state.goldTimes[cat][genero]) state.goldTimes[cat][genero] = {};
-    if (time == null) delete state.goldTimes[cat][genero][key];
-    else state.goldTimes[cat][genero][key] = time;
-    commit();
-    enqueue({ type: 'coach', doc: { ...state.coach, goldTimes: state.goldTimes } });
-  },
-  resetGoldTimes(cat) {
-    if (cat) delete state.goldTimes[cat];
-    else state.goldTimes = {};
-    commit();
-    enqueue({ type: 'coach', doc: { ...state.coach, goldTimes: state.goldTimes } });
-  },
+  updateGoldTime(cat, genero, key, time) { setRefTime('goldTimes', cat, genero, key, time); },
+  resetGoldTimes(cat) { resetRefTimes('goldTimes', cat); },
+  updateMinTime(cat, genero, key, time) { setRefTime('minTimes', cat, genero, key, time); },
+  resetMinTimes(cat) { resetRefTimes('minTimes', cat); },
   get: () => state,
   subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
   isReady: () => ready,
@@ -330,7 +343,7 @@ export const DB = {
   updateCoach(patch) {
     state.coach = { ...state.coach, ...patch };
     commit();
-    enqueue({ type: 'coach', doc: { ...state.coach, goldTimes: state.goldTimes } });
+    enqueue({ type: 'coach', doc: coachDoc() });
   },
 
   // Nadadores

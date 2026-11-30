@@ -13,7 +13,7 @@ import { AttendanceView } from './attendance.jsx';
 import { TrainingsView } from './trainings.jsx';
 import { EvaluationsView } from './evaluations.jsx';
 import { ReportsView } from './reports.jsx';
-import { GoldTimesView } from './goldtimes.jsx';
+import { GoldTimesView, MinTimesView } from './goldtimes.jsx';
 
 const LOGO = '/logo.png';
 
@@ -112,6 +112,7 @@ const NAV = [
   { id: 'evaluations', label: 'Evaluaciones', icon: 'timer' },
   { id: 'reports', label: 'Informes', icon: 'doc' },
   { id: 'goldtimes', label: 'Oro Sudamericano', icon: 'award' },
+  { id: 'mintimes', label: 'Marcas mínimas', icon: 'clock' },
 ];
 const TITLES = {
   dashboard: ['Inicio', 'Resumen general del programa'],
@@ -121,6 +122,7 @@ const TITLES = {
   evaluations: ['Evaluaciones', 'Cronómetro, brazadas y movimientos subacuáticos'],
   reports: ['Informes', 'Generación de informe mensual en PDF'],
   goldtimes: ['Oro Sudamericano', 'Tiempos de referencia por prueba y categoría'],
+  mintimes: ['Marcas mínimas', 'Marcas mínimas por prueba y categoría'],
 };
 
 function Shell() {
@@ -172,6 +174,7 @@ function Shell() {
           {route === 'evaluations' && <EvaluationsView />}
           {route === 'reports' && <ReportsView />}
           {route === 'goldtimes' && <GoldTimesView />}
+          {route === 'mintimes' && <MinTimesView />}
         </div>
       </main>
 

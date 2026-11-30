@@ -242,8 +242,8 @@ function ReportPaper({ st, ym, yy, mm, group, nadadores, statsN, statsF, activeD
         {/* Volumen de entrenamiento */}
         <div className="rp-section">
           <h2 className="rp-h">Volumen de entrenamiento del mes</h2>
-          <div className="rp-stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-            <div className="rp-stat rp-stat-hl">
+          <div className="rp-stats rp-stats-sm">
+            <div className="rp-stat rp-stat-hl" style={{ gridColumn: 'span 2' }}>
               <div className="rp-stat-v">{nM(monthVol.total)}</div>
               <div className="rp-stat-l">Total (mts)</div>
             </div>
@@ -313,37 +313,43 @@ function ReportPaper({ st, ym, yy, mm, group, nadadores, statsN, statsF, activeD
           {monthTrainings.length === 0 ? (
             <p className="rp-empty">No se registraron entrenamientos.</p>
           ) : (
-            <table className="rp-table">
+            <table className="rp-table rp-table-vol">
+              {/* Anchos fijos para que la tabla nunca supere el ancho de la hoja A4. */}
+              <colgroup>
+                <col style={{ width: '11%' }} />
+                <col />
+                <col style={{ width: '8%' }} />
+                {usedCats.map(c => <col key={c.k} style={{ width: `${Math.min(8, 56 / Math.max(usedCats.length, 1))}%` }} />)}
+              </colgroup>
               <thead>
                 <tr>
                   <th>Fecha</th>
                   <th>Sesión</th>
-                  <th>Ritmo</th>
-                  <th className="num">Min</th>
                   <th className="num">Total</th>
-                  {usedCats.map(c => <th key={c.k} className="num">{c.short}</th>)}
+                  {usedCats.map(c => <th key={c.k} className="num" style={{ color: c.color }}>{c.short}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {trVols.map(({ t, v }) => (
                   <tr key={t.id}>
                     <td>{fmtDate(t.fecha)}</td>
-                    <td className="strong">{t.titulo}</td>
-                    <td>{t.tipo}</td>
-                    <td className="num">{t.duracion}</td>
+                    <td>
+                      <div className="strong">{t.titulo}</div>
+                      <div className="rp-sub">{[t.tipo, t.duracion ? `${t.duracion} min` : ''].filter(Boolean).join(' · ')}</div>
+                    </td>
                     <td className="num strong">{nM(v.total)}</td>
-                    {usedCats.map(c => <td key={c.k} className="num">{nM(v[c.k])}</td>)}
+                    {usedCats.map(c => <td key={c.k} className="num">{v[c.k] ? nM(v[c.k]) : '–'}</td>)}
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td className="strong" colSpan={4}>Consolidado del mes</td>
+                  <td className="strong" colSpan={2}>Consolidado del mes</td>
                   <td className="num strong">{nM(monthVol.total)}</td>
                   {usedCats.map(c => <td key={c.k} className="num strong">{nM(monthVol[c.k])}</td>)}
                 </tr>
                 <tr>
-                  <td colSpan={4}>% del volumen del mes</td>
+                  <td colSpan={2}>% del volumen del mes</td>
                   <td className="num">100%</td>
                   {usedCats.map(c => <td key={c.k} className="num">{DB.volPct(monthVol, c.k).toLocaleString('es-CL')}%</td>)}
                 </tr>

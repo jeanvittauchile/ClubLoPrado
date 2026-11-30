@@ -3,17 +3,23 @@ import { DB } from '../lib/db.js';
 import { useStore, useToast, Button, Icon } from './components.jsx';
 
 /* ============================================================
-   goldtimes.jsx — Tabla editable de tiempos oro sudamericano
+   goldtimes.jsx — Tablas editables de tiempos de referencia:
+   Oro Sudamericano y Marcas mínimas (misma distribución).
    ============================================================ */
 
-function GoldTimesView() {
+/* Tabla editable Prueba | Damas | Varones con pestañas por categoría.
+   table: clave en el estado ('goldTimes' | 'minTimes').
+   info(cat): texto de ayuda de la categoría activa. */
+function RefTimesView({ title, cats, defaults, table, onUpdate, onReset, info }) {
   const st = useStore();
   const toast = useToast();
-  const [cat, setCat] = useState('Juv A');
+  const [cat, setCat] = useState(cats[0].id);
   const [editing, setEditing] = useState(null); // { prueba, f, m }
 
-  const customCat = st.goldTimes?.[cat] || {};
+  const custom = st[table] || {};
+  const customCat = custom[cat] || {};
   const hasCustom = Object.keys(customCat).some(g => Object.keys(customCat[g] || {}).length > 0);
+  const catObj = cats.find(c => c.id === cat);
 
   function startEdit(prueba, curF, curM) {
     setEditing({ prueba, f: curF || '', m: curM || '' });
@@ -22,15 +28,15 @@ function GoldTimesView() {
   function saveEdit() {
     const key = DB.EVENT_KEY[editing.prueba];
     if (key) {
-      DB.updateGoldTime(cat, 'F', key, editing.f.trim() || null);
-      DB.updateGoldTime(cat, 'M', key, editing.m.trim() || null);
+      onUpdate(cat, 'F', key, editing.f.trim() || null);
+      onUpdate(cat, 'M', key, editing.m.trim() || null);
     }
     setEditing(null);
     toast('Tiempo actualizado');
   }
 
   function resetCat() {
-    DB.resetGoldTimes(cat);
+    onReset(cat);
     setEditing(null);
     toast('Tiempos restaurados a valores por defecto');
   }
@@ -39,7 +45,7 @@ function GoldTimesView() {
     <div>
       <div className="toolbar">
         <div className="tabs">
-          {DB.GOLD_CATS.map(c => (
+          {cats.map(c => (
             <button
               key={c.id}
               className={`tab ${cat === c.id ? 'active' : ''}`}
@@ -59,9 +65,9 @@ function GoldTimesView() {
 
       <div className="card card-pad" style={{ background: 'var(--cyan-050)', borderColor: 'var(--cyan-100)', marginBottom: 18 }}>
         <div style={{ fontSize: 13, color: 'var(--cyan-700)', lineHeight: 1.5 }}>
-          <strong>Oro Sudamericano — {DB.GOLD_CATS.find(c => c.id === cat)?.label}</strong>
-          {' '}· Tiempos de referencia para el cálculo de cercanía a la marca.
-          Haz clic en <Icon name="edit" style={{ width: 13, height: 13, display: 'inline', verticalAlign: 'middle' }} /> para editar una prueba.
+          <strong>{title} — {catObj?.label}</strong>
+          {' '}· {info(catObj)}
+          {' '}Haz clic en <Icon name="edit" style={{ width: 13, height: 13, display: 'inline', verticalAlign: 'middle' }} /> para editar una prueba.
           Los valores modificados se muestran en <strong style={{ color: 'var(--cyan-700)' }}>azul</strong>.
           {hasCustom && <span style={{ marginLeft: 6, fontWeight: 700 }}>· Hay valores personalizados activos.</span>}
         </div>
@@ -80,53 +86,36 @@ function GoldTimesView() {
           <tbody>
             {DB.PRUEBAS.map(prueba => {
               const key = DB.EVENT_KEY[prueba];
-              const defF = DB.DEFAULT_GOLD_TIMES[cat]?.F?.[key];
-              const defM = DB.DEFAULT_GOLD_TIMES[cat]?.M?.[key];
-              const custF = st.goldTimes?.[cat]?.F?.[key];
-              const custM = st.goldTimes?.[cat]?.M?.[key];
+              const defF = defaults[cat]?.F?.[key];
+              const defM = defaults[cat]?.M?.[key];
+              const custF = custom[cat]?.F?.[key];
+              const custM = custom[cat]?.M?.[key];
               const curF = custF ?? defF;
               const curM = custM ?? defM;
               const isRow = editing?.prueba === prueba;
 
+              const show = (cur, cust) => (
+                <span style={{ fontVariantNumeric: 'tabular-nums', color: cust ? 'var(--cyan-700)' : 'inherit', fontWeight: cust ? 700 : 500 }}>
+                  {cur || <span style={{ color: 'var(--slate-300)' }}>—</span>}
+                  {cust && <span style={{ fontSize: 10, marginLeft: 5, color: 'var(--cyan-500)', fontWeight: 600 }}>editado</span>}
+                </span>
+              );
+              const input = (field, def, autoFocus) => (
+                <input
+                  className="input"
+                  style={{ width: 110, padding: '4px 8px', fontSize: 13 }}
+                  value={editing[field]}
+                  onChange={e => setEditing(ed => ({ ...ed, [field]: e.target.value }))}
+                  placeholder={def || 'MM:SS.cc'}
+                  autoFocus={autoFocus}
+                />
+              );
+
               return (
                 <tr key={prueba}>
                   <td style={{ fontWeight: 600 }}>{prueba}</td>
-
-                  <td>
-                    {isRow ? (
-                      <input
-                        className="input"
-                        style={{ width: 110, padding: '4px 8px', fontSize: 13 }}
-                        value={editing.f}
-                        onChange={e => setEditing(ed => ({ ...ed, f: e.target.value }))}
-                        placeholder={defF || 'MM:SS.cc'}
-                        autoFocus
-                      />
-                    ) : (
-                      <span style={{ fontVariantNumeric: 'tabular-nums', color: custF ? 'var(--cyan-700)' : 'inherit', fontWeight: custF ? 700 : 500 }}>
-                        {curF || <span style={{ color: 'var(--slate-300)' }}>—</span>}
-                        {custF && <span style={{ fontSize: 10, marginLeft: 5, color: 'var(--cyan-500)', fontWeight: 600 }}>editado</span>}
-                      </span>
-                    )}
-                  </td>
-
-                  <td>
-                    {isRow ? (
-                      <input
-                        className="input"
-                        style={{ width: 110, padding: '4px 8px', fontSize: 13 }}
-                        value={editing.m}
-                        onChange={e => setEditing(ed => ({ ...ed, m: e.target.value }))}
-                        placeholder={defM || 'MM:SS.cc'}
-                      />
-                    ) : (
-                      <span style={{ fontVariantNumeric: 'tabular-nums', color: custM ? 'var(--cyan-700)' : 'inherit', fontWeight: custM ? 700 : 500 }}>
-                        {curM || <span style={{ color: 'var(--slate-300)' }}>—</span>}
-                        {custM && <span style={{ fontSize: 10, marginLeft: 5, color: 'var(--cyan-500)', fontWeight: 600 }}>editado</span>}
-                      </span>
-                    )}
-                  </td>
-
+                  <td>{isRow ? input('f', defF, true) : show(curF, custF)}</td>
+                  <td>{isRow ? input('m', defM, false) : show(curM, custM)}</td>
                   <td style={{ textAlign: 'right' }}>
                     {isRow ? (
                       <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
@@ -149,4 +138,34 @@ function GoldTimesView() {
   );
 }
 
-export { GoldTimesView };
+function GoldTimesView() {
+  return (
+    <RefTimesView
+      title="Oro Sudamericano"
+      cats={DB.GOLD_CATS}
+      defaults={DB.DEFAULT_GOLD_TIMES}
+      table="goldTimes"
+      onUpdate={DB.updateGoldTime}
+      onReset={DB.resetGoldTimes}
+      info={() => 'Tiempos de referencia para el cálculo de cercanía a la marca.'}
+    />
+  );
+}
+
+function MinTimesView() {
+  return (
+    <RefTimesView
+      title="Marcas mínimas"
+      cats={DB.MIN_CATS}
+      defaults={DB.DEFAULT_MIN_TIMES}
+      table="minTimes"
+      onUpdate={DB.updateMinTime}
+      onReset={DB.resetMinTimes}
+      info={(c) => c?.pct
+        ? `50, 100 y 200 libre con marca fija; el resto de las pruebas corresponde al ${c.pct} de la marca JJ.PP "A". En 50 espalda, pecho y mariposa la marca es el 16° del ranking.`
+        : 'Marca de referencia de los JJ.PP "A". No tiene marca en 50, 100 y 200 libre ni en las 50 de estilo.'}
+    />
+  );
+}
+
+export { GoldTimesView, MinTimesView };
