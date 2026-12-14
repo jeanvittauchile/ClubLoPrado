@@ -365,7 +365,12 @@ export const DB = {
   removeSwimmer(id, justificacion) {
     const s = state.swimmers.find(x => x.id === id);
     if (s) {
-      const baja = { id: uid(), swimmerId: id, nombre: s.nombre, group: s.group, justificacion: justificacion || '', fecha: localISO() };
+      // Se guarda la ficha y la asistencia para poder reintegrarlo después.
+      const baja = {
+        id: uid(), swimmerId: id, nombre: s.nombre, group: s.group, justificacion: justificacion || '', fecha: localISO(),
+        ficha: s,
+        asistencia: { natacion: { ...(state.attendance[id] || {}) }, fisica: { ...((state.attendancePF || {})[id] || {}) } },
+      };
       state.bajas.push(baja);
       state.swimmers = state.swimmers.filter(x => x.id !== id);
       delete state.attendance[id];
@@ -375,6 +380,27 @@ export const DB = {
       enqueue({ type: 'delete', table: 'swimmers', id });
       enqueue({ type: 'att-del-swimmer', swimmerId: id });
     }
+  },
+  /** Vuelve a colocar a un nadador dado de baja. Devuelve el nadador restaurado.
+      Las bajas antiguas (sin ficha guardada) se restauran sólo con nombre y grupo. */
+  restoreSwimmer(bajaId) {
+    const b = state.bajas.find(x => x.id === bajaId);
+    if (!b) return null;
+    const id = b.swimmerId || uid();
+    const base = { activo: true, justificacion: '', creado: localISO(), rut: '', genero: 'M', fechaNacimiento: '', club: '', prueba: '', tiempo: '', tutor: '' };
+    const s = b.ficha ? { ...base, ...b.ficha, id } : { ...base, id, nombre: b.nombre, group: b.group };
+    state.swimmers = state.swimmers.filter(x => x.id !== id).concat(s);
+    state.bajas = state.bajas.filter(x => x.id !== bajaId);
+    const nat = b.asistencia?.natacion || {};
+    const pf = b.asistencia?.fisica || {};
+    if (Object.keys(nat).length) state.attendance = { ...state.attendance, [id]: { ...nat } };
+    if (Object.keys(pf).length) state.attendancePF = { ...(state.attendancePF || {}), [id]: { ...pf } };
+    commit();
+    enqueue({ type: 'upsert', table: 'swimmers', id, doc: s });
+    enqueue({ type: 'delete', table: 'bajas', id: bajaId });
+    Object.keys(nat).forEach(day => enqueue({ type: 'att-set', swimmerId: id, day, act: 'natacion' }));
+    Object.keys(pf).forEach(day => enqueue({ type: 'att-set', swimmerId: id, day, act: 'fisica' }));
+    return s;
   },
 
   // Entrenamientos

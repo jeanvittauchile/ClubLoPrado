@@ -299,6 +299,7 @@ function SwimmersView() {
   const [editing, setEditing] = useState(null);   // swimmer or 'new'
   const [detail, setDetail] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [restoring, setRestoring] = useState(null);
   const [importing, setImporting] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
@@ -438,7 +439,7 @@ function SwimmersView() {
           <div className="section-title"><h2>Registro de bajas</h2><div className="line" /></div>
           <div className="card">
             <table className="tbl">
-              <thead><tr><th>Nadador</th><th>Grupo</th><th>Fecha</th><th>Justificación</th></tr></thead>
+              <thead><tr><th>Nadador</th><th>Grupo</th><th>Fecha</th><th>Justificación</th><th style={{ textAlign: 'right' }}>Acciones</th></tr></thead>
               <tbody>
                 {st.bajas.slice().reverse().map(b => (
                   <tr key={b.id}>
@@ -446,6 +447,9 @@ function SwimmersView() {
                     <td><span className="badge badge-slate">{DB.groupLabel(b.group)}</span></td>
                     <td>{fmtDate(b.fecha)}</td>
                     <td style={{ maxWidth: 360 }}>{b.justificacion || '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <Button variant="ghost" icon="reset" onClick={() => setRestoring(b)}>Reintegrar</Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -467,10 +471,27 @@ function SwimmersView() {
         <Confirm
           title="Dar de baja al nadador"
           danger requireText
-          message={`Vas a eliminar a ${removing.nombre}. Esta acción borra su ficha y su asistencia. Indica el motivo:`}
+          message={`Vas a eliminar a ${removing.nombre}. Quedará en el registro de bajas, desde donde podrás reintegrarlo. Indica el motivo:`}
           confirmLabel="Dar de baja"
           onConfirm={(txt) => { DB.removeSwimmer(removing.id, txt); toast('Nadador dado de baja'); }}
           onClose={() => setRemoving(null)}
+        />
+      )}
+      {restoring && (
+        <Confirm
+          title="Reintegrar nadador"
+          message={restoring.ficha
+            ? `${restoring.nombre} volverá a ${DB.groupLabel(restoring.group)} con su ficha y su asistencia anteriores, y se quitará del registro de bajas.`
+            : `${restoring.nombre} volverá a ${DB.groupLabel(restoring.group)}. Esta baja es anterior al respaldo de fichas, así que se abrirá el formulario para completar sus datos.`}
+          confirmLabel="Reintegrar"
+          onConfirm={() => {
+            const s = DB.restoreSwimmer(restoring.id);
+            if (!s) return;
+            setGroup(s.group);
+            toast(`${s.nombre} reintegrado a ${DB.groupLabel(s.group)}`);
+            if (!restoring.ficha) setEditing(s);
+          }}
+          onClose={() => setRestoring(null)}
         />
       )}
       {importing && <SwimmerImport group={group} onClose={() => setImporting(false)} />}
