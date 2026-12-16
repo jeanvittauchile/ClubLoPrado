@@ -339,9 +339,10 @@ function SwimmersView() {
   };
 
   if (showReport) {
+    const general = showReport === 'general';   // todos los nadadores, sin filtrar por grupo
     const reportList = st.swimmers
-      .filter(s => s.group === group)
-      .filter(s => !cat || DB.categoryFor(s.fechaNacimiento) === cat)
+      .filter(s => general || s.group === group)
+      .filter(s => general || !cat || DB.categoryFor(s.fechaNacimiento) === cat)
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
     return (
       <div>
@@ -352,7 +353,7 @@ function SwimmersView() {
           <Button icon="download" onClick={() => window.print()}>Descargar PDF</Button>
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <SwimmerGroupReport st={st} list={reportList} group={group} categoria={cat} />
+          <SwimmerGroupReport st={st} list={reportList} group={general ? null : group} categoria={general ? '' : cat} />
         </div>
       </div>
     );
@@ -374,7 +375,8 @@ function SwimmersView() {
           {catOptions.map(o => <option key={o.c} value={o.c}>{o.c === '—' ? 'Sin categoría' : o.c} · {o.n}</option>)}
         </select>
         <div style={{ flex: 1 }} />
-        <Button variant="ghost" icon="doc" onClick={() => setShowReport(true)}>Generar PDF</Button>
+        <Button variant="ghost" icon="doc" onClick={() => setShowReport('group')}>PDF del grupo</Button>
+        <Button variant="ghost" icon="doc" onClick={() => setShowReport('general')}>PDF general</Button>
         <Button variant="ghost" icon="upload" onClick={() => setImporting(true)}>Importar Excel</Button>
         <Button icon="plus" onClick={() => setEditing('new')}>Nuevo nadador</Button>
       </div>

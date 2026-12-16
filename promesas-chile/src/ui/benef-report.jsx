@@ -10,8 +10,9 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
   const coach = st.coach;
   const logoUrl = '/logo.png';
   const catLabel = categoria ? (categoria === '—' ? 'Sin categoría' : categoria) : '';
-  const doctype = `Ficha de Nadadores · ${DB.groupLabel(group)}${catLabel ? ` · ${catLabel}` : ''}`;
-  const groupLabel = `nadadores del ${DB.groupLabel(group)}${catLabel ? ` (${catLabel})` : ''}`;
+  const general = !group;   // sin grupo: reporte general con todos los nadadores
+  const doctype = `Ficha de Nadadores · ${general ? 'General' : DB.groupLabel(group)}${catLabel ? ` · ${catLabel}` : ''}`;
+  const groupLabel = `nadadores${general ? '' : ` del ${DB.groupLabel(group)}`}${catLabel ? ` (${catLabel})` : ''}`;
   const emptyMsg = `Sin ${groupLabel} registrados.`;
 
   const hombres = list.filter(s => s.genero === 'M').length;
@@ -27,7 +28,7 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
   const pcts = list.map(pctFor).filter(p => p != null);
   const avgPct = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
 
-  const table1Cols = 7;
+  const table1Cols = general ? 8 : 7;
 
   return (
     <div className="report-viewer">
@@ -56,12 +57,18 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
         </div>
 
         <div className="rp-section">
-          <h2 className="rp-h">Resumen del grupo</h2>
+          <h2 className="rp-h">{general ? 'Resumen general' : 'Resumen del grupo'}</h2>
           <div className="rp-stats">
             <div className="rp-stat">
               <div className="rp-stat-v">{list.length}</div>
               <div className="rp-stat-l">Nadadores</div>
             </div>
+            {general && ['G1', 'G2'].map(g => (
+              <div className="rp-stat" key={g}>
+                <div className="rp-stat-v">{list.filter(s => s.group === g).length}</div>
+                <div className="rp-stat-l">{DB.groupLabel(g)}</div>
+              </div>
+            ))}
             <div className="rp-stat">
               <div className="rp-stat-v">{hombres}</div>
               <div className="rp-stat-l">Hombres</div>
@@ -70,10 +77,12 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
               <div className="rp-stat-v">{mujeres}</div>
               <div className="rp-stat-l">Mujeres</div>
             </div>
-            <div className="rp-stat">
-              <div className="rp-stat-v">{conTiempo}</div>
-              <div className="rp-stat-l">Con tiempo registrado</div>
-            </div>
+            {!general && (
+              <div className="rp-stat">
+                <div className="rp-stat-v">{conTiempo}</div>
+                <div className="rp-stat-l">Con tiempo registrado</div>
+              </div>
+            )}
             <div className="rp-stat rp-stat-hl">
               <div className="rp-stat-v">{avgPct != null ? `${avgPct}%` : '—'}</div>
               <div className="rp-stat-l">Promedio % del oro sudamericano</div>
@@ -87,6 +96,7 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
             <thead>
               <tr>
                 <th>Nadador</th>
+                {general && <th>Grupo</th>}
                 <th>Categoría</th>
                 <th>Género</th>
                 <th>RUT</th>
@@ -101,6 +111,7 @@ function SwimmerGroupReport({ st, list, group, categoria }) {
                 return (
                   <tr key={s.id}>
                     <td className="strong">{s.nombre}</td>
+                    {general && <td>{DB.groupLabel(s.group)}</td>}
                     <td>{DB.categoryFor(s.fechaNacimiento)}</td>
                     <td>{s.genero === 'F' ? 'Femenino' : 'Masculino'}</td>
                     <td>{s.rut || '—'}</td>
